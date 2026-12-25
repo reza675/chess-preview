@@ -168,6 +168,9 @@ export function PlayVsBot({ engine, onReviewGame }: PlayVsBotProps) {
   const [gameOver, setGameOver] = useState<GameOverState | null>(null);
 
   const [boardSize, setBoardSize] = useState(520);
+  const [isDesktop, setIsDesktop] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true),
+  );
   const arenaRef = useRef<HTMLDivElement | null>(null);
   const moveListEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -193,11 +196,12 @@ export function PlayVsBot({ engine, onReviewGame }: PlayVsBotProps) {
   useEffect(() => {
     const updateSize = () => {
       const containerWidth = arenaRef.current?.clientWidth ?? 640;
-      const isDesktop = window.innerWidth >= 900;
-      const maxHeightBound = isDesktop
+      const desktop = window.innerWidth >= 1024;
+      setIsDesktop(desktop);
+      const maxHeightBound = desktop
         ? Math.floor(window.innerHeight * 0.72)
-        : Math.floor(window.innerHeight * 0.56);
-      const reservedEvalBar = isDesktop && coachEnabled ? 36 : 0;
+        : Math.floor(window.innerHeight * 0.54);
+      const reservedEvalBar = desktop && coachEnabled ? 36 : 0;
       const availableWidth = Math.max(260, containerWidth - reservedEvalBar);
       setBoardSize(Math.max(260, Math.min(640, maxHeightBound, availableWidth)));
     };
@@ -781,22 +785,16 @@ export function PlayVsBot({ engine, onReviewGame }: PlayVsBotProps) {
       coachFeedback.move.classification === 'blunder');
 
   return (
-    <div className="flex flex-col lg:h-[calc(100vh-52px)] lg:flex-row lg:overflow-hidden">
+    <div className="flex flex-col pb-[56px] lg:h-[calc(100vh-52px)] lg:flex-row lg:overflow-hidden lg:pb-0">
       {/* LEFT COLUMN: Play Arena */}
       <div
         ref={arenaRef}
-        className="flex flex-1 flex-col items-center justify-center px-3 py-3 lg:px-6 lg:py-4"
+        className="flex flex-1 flex-col items-center justify-center px-3 py-2 lg:px-6 lg:py-4"
       >
         <div
           className="flex flex-col"
           style={{
-            width:
-              boardSize +
-              (coachEnabled &&
-              typeof window !== 'undefined' &&
-              window.innerWidth >= 900
-                ? 36
-                : 0),
+            width: boardSize + (coachEnabled && isDesktop ? 36 : 0),
           }}
         >
           {/* Mobile horizontal Eval Bar (when Coach Mode ON) */}
@@ -1295,8 +1293,8 @@ export function PlayVsBot({ engine, onReviewGame }: PlayVsBotProps) {
           )}
         </div>
 
-        {/* Bottom Play Control Bar (52px) */}
-        <div className="flex h-[52px] shrink-0 items-center justify-between gap-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3">
+        {/* Bottom Play Control Bar: fixed thumb bar on mobile, docked on desktop */}
+        <div className="fixed bottom-0 left-0 right-0 z-30 flex h-[56px] shrink-0 items-center justify-between gap-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 px-3 backdrop-blur-sm lg:static lg:h-[52px] lg:bg-[var(--bg-canvas)] lg:backdrop-blur-none">
           <div className="flex items-center gap-1.5">
             {coachEnabled && (
               <button

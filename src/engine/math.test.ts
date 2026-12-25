@@ -289,6 +289,51 @@ describe('chess evaluation math & normalization', () => {
     });
     expect(brilliantClass).toBe('brilliant');
 
+    // Sound Greek Gift sacrifice even when winPercentLoss is 7% (previously misclassified as ?!)
+    const nonTopBrilliant = classifyMove({
+      ply: 17,
+      uci: 'd3h7',
+      bestMoveUci: 'e3e4',
+      winPercentLoss: 7,
+      evalAfterCp: 160,
+      mateBefore: null,
+      mateAfter: null,
+      fenBefore: greekGiftFen,
+      color: 'w',
+      winPercentBefore: 72,
+      winPercentAfter: 65,
+    });
+    expect(nonTopBrilliant).toBe('brilliant');
+
+    // Unsound sacrifice dropping into a worse position is NEVER brilliant
+    const unsoundSac = classifyMove({
+      ply: 17,
+      uci: 'd3h7',
+      bestMoveUci: 'e3e4',
+      winPercentLoss: 8,
+      evalAfterCp: -40,
+      mateBefore: null,
+      mateAfter: null,
+      fenBefore: greekGiftFen,
+      color: 'w',
+      winPercentBefore: 53,
+      winPercentAfter: 45,
+    });
+    expect(unsoundSac).toBe('inaccuracy');
+
+    // Indirect sacrifice: White plays h2-h3, leaving the undefended rook on f2 en prise to Bxf2
+    const hangingRookFen =
+      '4k3/8/1b6/8/8/8/5R1P/7K w - - 0 20';
+    expect(
+      isBrilliantSacrifice(hangingRookFen, 'h2h3', 60, 62),
+    ).toBe(true);
+    // Still ensures simple quiet move with no hanging piece is NOT flagged
+    const quietFen =
+      'r1bqk2r/pppp1ppp/2n5/2b1n3/4P3/2N2N2/PPPPBPPP/R1BQ1RK1 w kq - 0 7';
+    expect(
+      isBrilliantSacrifice(quietFen, 'a2a3', 55, 55),
+    ).toBe(false);
+
     const brilliantMove: AnalyzedMove = {
       ply: 17,
       san: 'Bxh7+',

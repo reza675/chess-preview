@@ -169,6 +169,9 @@ export function ReviewBoard({
   );
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [boardSize, setBoardSize] = useState(520);
+  const [isDesktop, setIsDesktop] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true),
+  );
   const arenaRef = useRef<HTMLDivElement | null>(null);
 
   const [retryState, setRetryState] = useState<RetryState>({
@@ -213,11 +216,12 @@ export function ReviewBoard({
   useEffect(() => {
     const updateSize = () => {
       const containerWidth = arenaRef.current?.clientWidth ?? 640;
-      const isDesktop = window.innerWidth >= 900;
-      const maxHeightBound = isDesktop
+      const desktop = window.innerWidth >= 1024;
+      setIsDesktop(desktop);
+      const maxHeightBound = desktop
         ? Math.floor(window.innerHeight * 0.72)
-        : Math.floor(window.innerHeight * 0.56);
-      const reservedEvalBar = isDesktop ? 36 : 0;
+        : Math.floor(window.innerHeight * 0.54);
+      const reservedEvalBar = desktop ? 36 : 0;
       const availableWidth = Math.max(260, containerWidth - reservedEvalBar);
       const next = Math.max(260, Math.min(640, maxHeightBound, availableWidth));
       setBoardSize(next);
@@ -666,15 +670,15 @@ export function ReviewBoard({
     : null;
 
   return (
-    <div className="flex flex-col lg:h-[calc(100vh-52px)] lg:flex-row lg:overflow-hidden">
+    <div className="flex flex-col pb-[56px] lg:h-[calc(100vh-52px)] lg:flex-row lg:overflow-hidden lg:pb-0">
       {/* LEFT COLUMN: Analysis Arena */}
       <div
         ref={arenaRef}
-        className="flex flex-1 flex-col items-center justify-center px-3 py-3 lg:px-6 lg:py-4"
+        className="flex flex-1 flex-col items-center justify-center px-3 py-2 lg:px-6 lg:py-4"
       >
         <div
           className="flex flex-col"
-          style={{ width: boardSize + (typeof window !== 'undefined' && window.innerWidth >= 900 ? 36 : 0) }}
+          style={{ width: boardSize + (isDesktop ? 36 : 0) }}
         >
           {/* Mobile horizontal Eval Bar above board */}
           <div className="mb-2 flex h-5 w-full overflow-hidden rounded-[4px] border border-[var(--border-subtle)] bg-[var(--eval-black)] lg:hidden">
@@ -800,7 +804,7 @@ export function ReviewBoard({
       <aside className="flex w-full shrink-0 flex-col border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:w-[420px] lg:border-t-0 lg:border-l">
         {/* Deterministic Analysis Progress Banner */}
         {isAnalyzing && (
-          <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-4 py-2.5">
+          <div className="order-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-4 py-2.5 lg:order-none">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-mono-tabular flex items-center gap-2 font-medium text-[var(--text-primary)]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary)]" />
@@ -831,7 +835,7 @@ export function ReviewBoard({
         )}
 
         {analysisError && !isAnalyzing && (
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--move-blunder)]/40 bg-[var(--move-blunder)]/10 px-4 py-2 text-xs text-[var(--text-primary)]">
+          <div className="order-1 flex items-center justify-between gap-2 border-b border-[var(--move-blunder)]/40 bg-[var(--move-blunder)]/10 px-4 py-2 text-xs text-[var(--text-primary)] lg:order-none">
             <span>{analysisError}</span>
             <button
               type="button"
@@ -844,28 +848,32 @@ export function ReviewBoard({
         )}
 
         {/* Summary & Accuracy */}
-        <SummaryPanel
-          whiteName={game.white.username}
-          blackName={game.black.username}
-          whiteSummary={analyzedGame?.whiteSummary ?? null}
-          blackSummary={analyzedGame?.blackSummary ?? null}
-        />
+        <div className="order-7 lg:order-none">
+          <SummaryPanel
+            whiteName={game.white.username}
+            blackName={game.black.username}
+            whiteSummary={analyzedGame?.whiteSummary ?? null}
+            blackSummary={analyzedGame?.blackSummary ?? null}
+          />
+        </div>
 
         {/* Interactive Advantage Graph */}
         {analyzedGame && (
-          <EvalGraph
-            initialWinPercent={analyzedGame.initialWinPercent}
-            initialEvalCp={analyzedGame.initialEvalCp}
-            initialMate={analyzedGame.initialMate}
-            moves={analyzedGame.moves}
-            currentPly={currentPly}
-            onSelectPly={goToPly}
-          />
+          <div className="order-6 lg:order-none">
+            <EvalGraph
+              initialWinPercent={analyzedGame.initialWinPercent}
+              initialEvalCp={analyzedGame.initialEvalCp}
+              initialMate={analyzedGame.initialMate}
+              moves={analyzedGame.moves}
+              currentPly={currentPly}
+              onSelectPly={goToPly}
+            />
+          </div>
         )}
 
         {/* Detected Opening Bar */}
         {opening && (
-          <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-3.5 py-1.5 text-xs">
+          <div className="order-4 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/50 px-3.5 py-1.5 text-xs lg:order-none">
             <div className="flex min-w-0 items-center gap-1.5 text-[var(--text-primary)]">
               <BookOpen className="h-3.5 w-3.5 shrink-0 text-[var(--move-book)]" />
               <span className="truncate font-medium">{opening.name}</span>
@@ -880,7 +888,7 @@ export function ReviewBoard({
 
         {/* Exploration Mode Banner */}
         {exploration.active && (
-          <div className="border-b border-[var(--border-subtle)] bg-[var(--accent-primary)]/12 px-3.5 py-2 text-xs">
+          <div className="order-3 border-b border-[var(--border-subtle)] bg-[var(--accent-primary)]/12 px-3.5 py-2 text-xs lg:order-none">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-semibold text-[var(--accent-primary)]">
                 <Compass className="h-3.5 w-3.5" />
@@ -915,47 +923,49 @@ export function ReviewBoard({
         )}
 
         {/* Contextual Move Banner / Retry Mode / Optional AI Coach */}
-        <RetryModalBanner
-          currentMove={currentAnalyzedMove}
-          opening={opening}
-          retryState={retryState}
-          isExploring={exploration.active}
-          isAnalyzing={isAnalyzing}
-          aiConfig={aiConfig}
-          onStartRetry={(move) => {
-            liveAbortRef.current?.abort();
-            setSelectedSquare(null);
-            setRetryState({
-              active: true,
-              targetMove: move,
-              status: 'prompt',
-              boardFen: move.fenBefore,
-            });
-          }}
-          onResetRetry={() => {
-            liveAbortRef.current?.abort();
-            setSelectedSquare(null);
-            setRetryState((prev) => ({
-              ...prev,
-              status: 'prompt',
-              triedSan: undefined,
-              triedLoss: undefined,
-              boardFen: prev.targetMove?.fenBefore,
-            }));
-          }}
-          onRevealAnswer={() => {
-            liveAbortRef.current?.abort();
-            setRetryState((prev) => ({
-              ...prev,
-              status: 'revealed',
-              boardFen: prev.targetMove?.fenBefore,
-            }));
-          }}
-          onExitRetry={exitSpecialModes}
-        />
+        <div className="order-2 lg:order-none">
+          <RetryModalBanner
+            currentMove={currentAnalyzedMove}
+            opening={opening}
+            retryState={retryState}
+            isExploring={exploration.active}
+            isAnalyzing={isAnalyzing}
+            aiConfig={aiConfig}
+            onStartRetry={(move) => {
+              liveAbortRef.current?.abort();
+              setSelectedSquare(null);
+              setRetryState({
+                active: true,
+                targetMove: move,
+                status: 'prompt',
+                boardFen: move.fenBefore,
+              });
+            }}
+            onResetRetry={() => {
+              liveAbortRef.current?.abort();
+              setSelectedSquare(null);
+              setRetryState((prev) => ({
+                ...prev,
+                status: 'prompt',
+                triedSan: undefined,
+                triedLoss: undefined,
+                boardFen: prev.targetMove?.fenBefore,
+              }));
+            }}
+            onRevealAnswer={() => {
+              liveAbortRef.current?.abort();
+              setRetryState((prev) => ({
+                ...prev,
+                status: 'revealed',
+                boardFen: prev.targetMove?.fenBefore,
+              }));
+            }}
+            onExitRetry={exitSpecialModes}
+          />
+        </div>
 
         {/* Move List */}
-        <div className="flex min-h-[220px] flex-1 flex-col overflow-hidden lg:min-h-0">
+        <div className="order-5 flex min-h-[220px] flex-1 flex-col overflow-hidden lg:order-none lg:min-h-0">
           <MoveList
             plies={plies}
             analyzedMoves={analyzedGame?.moves ?? null}
@@ -964,8 +974,8 @@ export function ReviewBoard({
           />
         </div>
 
-        {/* Bottom Control Bar (52px) */}
-        <div className="flex h-[52px] shrink-0 items-center justify-between gap-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5">
+        {/* Bottom Control Bar: fixed thumb bar on mobile, docked inside right panel on desktop */}
+        <div className="fixed bottom-0 left-0 right-0 z-30 flex h-[56px] shrink-0 items-center justify-between gap-1.5 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]/95 px-3 backdrop-blur-sm lg:static lg:h-[52px] lg:bg-[var(--bg-canvas)] lg:px-2.5 lg:backdrop-blur-none">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -973,9 +983,9 @@ export function ReviewBoard({
               disabled={currentPly === 0 && !exploration.active && !retryState.active}
               aria-label="Ke awal permainan"
               title="Awal (Home)"
-              className="rounded-[4px] p-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35 cursor-pointer"
+              className="rounded-[4px] p-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35 cursor-pointer lg:p-1.5"
             >
-              <ChevronFirst className="h-4 w-4" />
+              <ChevronFirst className="h-5 w-5 lg:h-4 lg:w-4" />
             </button>
             <button
               type="button"
@@ -983,9 +993,9 @@ export function ReviewBoard({
               disabled={currentPly === 0 && !exploration.active && !retryState.active}
               aria-label="Langkah sebelumnya"
               title="Sebelumnya (←)"
-              className="rounded-[4px] p-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35 cursor-pointer"
+              className="rounded-[4px] p-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35 cursor-pointer lg:p-1.5"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-5 w-5 lg:h-4 lg:w-4" />
             </button>
             <button
               type="button"
@@ -993,9 +1003,9 @@ export function ReviewBoard({
               disabled={currentPly >= plies.length && !exploration.active && !retryState.active}
               aria-label="Langkah berikutnya"
               title="Berikutnya (→)"
-              className="rounded-[4px] p-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35 cursor-pointer"
+              className="rounded-[4px] p-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35 cursor-pointer lg:p-1.5"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="h-5 w-5 lg:h-4 lg:w-4" />
             </button>
             <button
               type="button"
@@ -1003,9 +1013,9 @@ export function ReviewBoard({
               disabled={currentPly >= plies.length && !exploration.active && !retryState.active}
               aria-label="Ke akhir permainan"
               title="Akhir (End)"
-              className="rounded-[4px] p-1.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35 cursor-pointer"
+              className="rounded-[4px] p-2.5 text-[var(--text-primary)] hover:bg-[var(--bg-surface-elevated)] disabled:opacity-35 cursor-pointer lg:p-1.5"
             >
-              <ChevronLast className="h-4 w-4" />
+              <ChevronLast className="h-5 w-5 lg:h-4 lg:w-4" />
             </button>
           </div>
 

@@ -37,6 +37,11 @@ export function getWinPercentLoss(
   return Math.max(0, before - after);
 }
 
+/** Require a non-#1 sacrifice to still leave the mover with a clear advantage or mate. */
+function winAfterOk(moverWinAfter: number, mateAfterForMover: boolean): boolean {
+  return mateAfterForMover || moverWinAfter >= 52;
+}
+
 /** Per-move accuracy score (0 - 100). */
 export function moveAccuracy(winPercentLoss: number): number {
   const raw = 103.1668 * Math.exp(-0.04354 * winPercentLoss) - 3.1669;
@@ -88,7 +93,7 @@ export function classifyMove(input: ClassifyMoveInput): MoveClassification {
   const isTopMove = (bestMoveUci && uci === bestMoveUci) || winPercentLoss <= 0;
 
   if (
-    (isTopMove || winPercentLoss <= 1) &&
+    (isTopMove || winPercentLoss <= 9) &&
     ply > 6 &&
     fenBefore &&
     color &&
@@ -99,12 +104,19 @@ export function classifyMove(input: ClassifyMoveInput): MoveClassification {
       color === 'w' ? winPercentBefore : 100 - winPercentBefore;
     const moverWinAfter =
       color === 'w' ? winPercentAfter : 100 - winPercentAfter;
+    const moverSign = color === 'w' ? 1 : -1;
+    const mateAfterForMover =
+      mateAfter !== null && (mateAfter === 0 || mateAfter * moverSign > 0);
+    // Sound sacrifices slightly below #1 must still leave the mover better/winning (not worse)
+    const soundNonTop = isTopMove || winPercentLoss <= 2.5 || winAfterOk(moverWinAfter, mateAfterForMover);
     if (
+      soundNonTop &&
       isBrilliantSacrifice(
         fenBefore,
         uci,
         moverWinBefore,
         moverWinAfter,
+        mateAfterForMover,
       )
     ) {
       return 'brilliant';

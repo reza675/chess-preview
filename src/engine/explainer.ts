@@ -42,17 +42,21 @@ function materialBalance(chess: Chess, perspective: 'w' | 'b'): number {
   return score;
 }
 
+export interface SacrificeInfo {
+  piece: PieceSymbol;
+  square: string;
+  indirect: boolean;
+}
+
 /**
- * Detect whether a best move sacrifices material tactically (Brilliant !!).
+ * Inspect whether a move leaves a valuable piece (N/B/R/Q) sacrificed directly
+ * on its destination square OR indirectly elsewhere on the board.
  */
-export function isBrilliantSacrifice(
+function findMaterialSacrifice(
   fenBefore: string,
   uci: string,
-  winBeforeMover: number,
-  winAfterMover: number,
-): boolean {
-  if (uci.length < 4) return false;
-  if (winAfterMover < 48 || winBeforeMover >= 92) return false;
+): SacrificeInfo | null {
+  if (uci.length < 4) return null;
 
   try {
     const chess = new Chess(fenBefore);
@@ -61,38 +65,99 @@ export function isBrilliantSacrifice(
       to: uci.slice(2, 4) as Square,
       promotion: uci[4] as PieceSymbol | undefined,
     });
-    if (!moved) return false;
-
-    const movedValue = PIECE_VALUES[moved.piece];
-    if (movedValue < 3) return false;
+    if (!moved) return null;
 
     const capturedValue = moved.captured ? PIECE_VALUES[moved.captured] : 0;
-    const oppCapturesOnTo = chess
-      .moves({ verbose: true })
-      .filter((m) => m.to === moved.to && m.captured);
 
-    if (oppCapturesOnTo.length === 0) return false;
+    // 1. Direct sacrifice: the piece we just moved can be captured for net material loss >= 2
+    const movedValue = PIECE_VALUES[moved.piece];
+    if (movedValue >= 3) {
+      const oppTakesOnTo = chess
+        .moves({ verbose: true })
+        .filter((m) => m.to === moved.to && m.captured)
+        .sort((a, b) => PIECE_VALUES[a.piece] - PIECE_VALUES[b.piece]);
 
-    oppCapturesOnTo.sort(
-      (a, b) => PIECE_VALUES[a.piece] - PIECE_VALUES[b.piece],
-    );
-    const cheapestCapture = oppCapturesOnTo[0];
-    const attackerValue = PIECE_VALUES[cheapestCapture.piece];
+      if (oppTakesOnTo.length > 0) {
+        const cheapest = oppTakesOnTo[0];
+        const attackerValue = PIECE_VALUES[cheapest.piece];
+        const probe = new Chess(chess.fen());
+        probe.move(cheapest);
+        const ourRecaptures = probe
+          .moves({ verbose: true })
+          .filter((m) => m.to === moved.to && m.captured);
 
-    chess.move(cheapestCapture);
-    const ourRecaptures = chess
-      .moves({ verbose: true })
-      .filter((m) => m.to === moved.to && m.captured);
+        const netLoss =
+          ourRecaptures.length === 0
+            ? movedValue - capturedValue
+            : movedValue - capturedValue - attackerValue;
 
-    if (ourRecaptures.length === 0) {
-      return movedValue - capturedValue >= 2;
+        if (netLoss >= 2) {
+          return { piece: moved.piece, square: moved.to, indirect: false };
+        }
+      }
     }
 
-    const netSacrifice = movedValue - capturedValue - attackerValue;
-    return netSacrifice >= 2;
+    // 2. Indirect sacrifice: moving leaves another N/B/R/Q en prise (bait/counterattack)
+    const oppOtherTakes = chess
+      .moves({ verbose: true })
+      .filter(
+        (m) =>
+          m.to !== moved.to &&
+          m.captured &&
+          PIECE_VALUES[m.captured] >= 3,
+      )
+      .sort(
+        (a, b) =>
+          PIECE_VALUES[b.captured!] -
+          PIECE_VALUES[b.piece] -
+          (PIECE_VALUES[a.captured!] - PIECE_VALUES[a.piece]),
+      );
+
+    for (const take of oppOtherTakes) {
+      const targetPiece = take.captured!;
+      const targetValue = PIECE_VALUES[targetPiece];
+      const attackerValue = PIECE_VALUES[take.piece];
+      const probe = new Chess(chess.fen());
+      probe.move(take);
+      const ourRecaptures = probe
+        .moves({ verbose: true })
+        .filter((m) => m.to === take.to && m.captured);
+
+      const oppNetGain =
+        ourRecaptures.length === 0
+          ? targetValue - capturedValue
+          : targetValue - attackerValue - capturedValue;
+
+      if (oppNetGain >= 2) {
+        return { piece: targetPiece, square: take.to, indirect: true };
+      }
+    }
+
+    return null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/**
+ * Detect whether a sound move sacrifices material tactically (Brilliant !!).
+ * Matches Chess.com-style rules: allows both direct & indirect sacrifices,
+ * including sound non-#1 moves that keep a strong/equal position.
+ */
+export function isBrilliantSacrifice(
+  fenBefore: string,
+  uci: string,
+  winBeforeMover: number,
+  winAfterMover: number,
+  mateAfterForMover = false,
+): boolean {
+  if (uci.length < 4) return false;
+  // Must stay at least playable/equal after the sacrifice (never reward blunders)
+  if (winAfterMover < 48) return false;
+  // Avoid flagging pointless sacrifices when already crushing, unless forcing mate
+  if (winBeforeMover >= 95 && !mateAfterForMover) return false;
+
+  return findMaterialSacrifice(fenBefore, uci) !== null;
 }
 
 interface SimulatedLine {
@@ -350,8 +415,12 @@ export function explainMoveLocally(
 
   // 3. Brilliant move
   if (move.classification === 'brilliant') {
+    const sac = findMaterialSacrifice(move.fenBefore, move.uci);
+    const detail = sac?.indirect
+      ? `sengaja membiarkan ${PIECE_NAMES_ID[sac.piece]} di ${sac.square} sebagai umpan untuk merebut inisiatif`
+      : `berani menawarkan ${PIECE_NAMES_ID[sac?.piece ?? playedPiece]} di ${sac?.square ?? move.to} untuk menghancurkan pertahanan lawan dan merebut inisiatif`;
     return {
-      summary: `Pengorbanan brilian! ${move.san} berani menawarkan ${PIECE_NAMES_ID[playedPiece]} di ${move.to} untuk menghancurkan pertahanan lawan dan merebut inisiatif.`,
+      summary: `Pengorbanan brilian! ${move.san} ${detail}.`,
       lineLabel: pvAfter.length > 0 ? 'Kelanjutan engine' : undefined,
       lineMoves: pvAfter.length > 0 ? pvAfter.join(' ') : undefined,
     };
